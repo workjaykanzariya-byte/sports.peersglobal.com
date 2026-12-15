@@ -51,13 +51,15 @@ export function TournamentForm({
   mode,
   initialOrgId,
   initial,
+  initialStep = 0,
 }: {
   mode: 'create' | 'edit';
   initialOrgId?: string;
   initial?: any;
+  initialStep?: number;
 }) {
   const router = useRouter();
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(Math.max(0, Math.min(4, initialStep)));
   const [err, setErr] = useState<string | null>(null);
 
   const { data: myOrgs } = useQuery({
