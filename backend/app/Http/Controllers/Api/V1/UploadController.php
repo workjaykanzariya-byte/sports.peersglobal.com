@@ -26,10 +26,15 @@ class UploadController extends Controller
 
         $folder = $request->input('folder', 'general');
         $path = $file->store("uploads/{$folder}", 'public');
+        $url = asset("storage/{$path}");
 
         return response()->json([
-            'url' => asset("storage/{$path}"),
+            'url' => $url,
             'path' => $path,
+            'data' => [
+                'url' => $url,
+                'path' => $path,
+            ],
         ], 201);
     }
 }

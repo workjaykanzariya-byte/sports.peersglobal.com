@@ -8,8 +8,10 @@ use App\Models\CrewBooking;
 use App\Models\CrewProfile;
 use App\Models\DeviceToken;
 use App\Models\FixtureMatch;
+use App\Models\Organisation;
 use App\Models\Registration;
 use App\Models\Tournament;
+use App\Services\OrganisationPermission;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,14 +34,30 @@ class AppSyncController extends Controller
         $since = $request->query('since') ? Carbon::parse((string) $request->query('since'))->utc() : null;
         $serverTime = now()->utc()->toIso8601String();
 
-        $organisations = $user->organisations()
-            ->withPivot('role')
-            ->when($since, fn ($q) => $q->where('organisations.updated_at', '>=', $since))
-            ->get();
+        $ownedOrgIds = Organisation::where('owner_id', $user->id)->pluck('id');
+        $memberOrgIds = $user->organisations()->pluck('organisations.id');
+        $allOrgIds = $ownedOrgIds->merge($memberOrgIds)->unique()->values();
 
-        $allOrgIds = $user->organisations()->pluck('organisations.id');
+        $memberRoles = DB::table('organisation_members')
+            ->where('user_id', $user->id)
+            ->pluck('role', 'organisation_id');
 
-        $registrations = Registration::with(['tournament:id,slug,name,sport,start_date,end_date,city,status', 'category:id,name'])
+        $organisations = Organisation::whereIn('id', $allOrgIds)
+            ->when($since, fn ($q) => $q->where('updated_at', '>=', $since))
+            ->get()
+            ->map(function (Organisation $org) use ($user, $memberRoles) {
+                $myRole = (int) $org->owner_id === (int) $user->id
+                    ? 'owner'
+                    : ($memberRoles[$org->id] ?? 'member');
+                $arr = $org->toArray();
+                $arr['my_role'] = $myRole;
+                $arr['can_create_tournament'] = in_array($myRole, ['owner', 'admin'], true);
+
+                return $arr;
+            })
+            ->values();
+
+        $registrations = Registration::with(['tournament:id,slug,title,sport,start_date,end_date,city,status', 'category:id,name'])
             ->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id)
                     ->orWhere('email', $user->email);
@@ -64,12 +82,24 @@ class AppSyncController extends Controller
             ->orderByDesc('updated_at')
             ->get();
 
-        $matches = FixtureMatch::with(['tournament:id,slug,name,sport', 'category:id,name'])
+        $matches = FixtureMatch::with(['tournament.organisation', 'category:id,name'])
             ->whereIn('tournament_id', $allTournamentIds)
             ->when($since, fn ($q) => $q->where('updated_at', '>=', $since))
             ->orderBy('scheduled_at')
             ->limit(200)
-            ->get();
+            ->get()
+            ->map(function (FixtureMatch $m) use ($user) {
+                $org = $m->tournament?->organisation;
+                $arr = $m->toArray();
+                $arr['sport'] = $m->tournament?->sport;
+                $arr['can_score'] = $org ? OrganisationPermission::hasAtLeast($org, $user, 'scorer') : false;
+                $arr['revision'] = (int) ($m->revision ?? 1);
+                $arr['score_payload'] = $m->score_payload ?? (object) [];
+                $arr['updated_at'] = $m->updated_at?->utc()->toIso8601String();
+
+                return $arr;
+            })
+            ->values();
 
         $conductorAuctionIds = DB::table('auction_conductors')
             ->where('user_id', $user->id)
@@ -109,7 +139,95 @@ class AppSyncController extends Controller
             'crew_profile' => $crewProfile,
             'crew_bookings' => $crewBookings,
             'active_devices_count' => DeviceToken::where('user_id', $user->id)->count(),
+            'lookups' => $this->getLookups(),
         ]);
+    }
+
+    public function lookups(): JsonResponse
+    {
+        return response()->json($this->getLookups());
+    }
+
+    private function getLookups(): array
+    {
+        $cities = Tournament::whereNotNull('city')
+            ->distinct()
+            ->pluck('city')
+            ->merge(Organisation::whereNotNull('city')->distinct()->pluck('city'))
+            ->map(fn ($c) => trim((string) $c))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        $venues = Tournament::whereNotNull('venue')
+            ->distinct()
+            ->pluck('venue')
+            ->merge(DB::table('venues')->whereNotNull('name')->distinct()->pluck('name'))
+            ->map(fn ($v) => trim((string) $v))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        return [
+            'sports' => [
+                ['value' => 'cricket', 'label' => 'Cricket', 'active' => true],
+                ['value' => 'badminton', 'label' => 'Badminton', 'active' => true],
+                ['value' => 'football', 'label' => 'Football', 'active' => true],
+                ['value' => 'tennis', 'label' => 'Tennis', 'active' => true],
+                ['value' => 'pickleball', 'label' => 'Pickleball', 'active' => true],
+                ['value' => 'table_tennis', 'label' => 'Table tennis', 'active' => true],
+                ['value' => 'squash', 'label' => 'Squash', 'active' => true],
+                ['value' => 'kabaddi', 'label' => 'Kabaddi', 'active' => true],
+                ['value' => 'padel', 'label' => 'Padel', 'active' => true],
+                ['value' => 'carrom', 'label' => 'Carrom', 'active' => true],
+                ['value' => 'volleyball', 'label' => 'Volleyball', 'active' => true],
+                ['value' => 'basketball', 'label' => 'Basketball', 'active' => true],
+                ['value' => 'chess', 'label' => 'Chess', 'active' => true],
+                ['value' => 'race_sports', 'label' => 'Race Sports', 'active' => true],
+            ],
+            'organisation_types' => [
+                ['value' => 'club', 'label' => 'Sports Club / Academy'],
+                ['value' => 'school', 'label' => 'School'],
+                ['value' => 'college', 'label' => 'College'],
+                ['value' => 'sports_turf', 'label' => 'Sports Turf / Arena'],
+                ['value' => 'association', 'label' => 'Sports Association'],
+                ['value' => 'independent_organizer', 'label' => 'Independent Organizer'],
+                ['value' => 'corporate', 'label' => 'Corporate Company'],
+                ['value' => 'apartment_association', 'label' => 'Apartment Association'],
+                ['value' => 'alumni_group', 'label' => 'Alumni Group'],
+                ['value' => 'other', 'label' => 'Other'],
+            ],
+            'formats' => [
+                ['value' => 'knockout', 'label' => 'Knockout'],
+                ['value' => 'round_robin', 'label' => 'Round robin'],
+                ['value' => 'group_knockout', 'label' => 'Group + knockout'],
+            ],
+            'payment_methods' => [
+                ['value' => 'free', 'label' => 'Free'],
+                ['value' => 'upi', 'label' => 'UPI'],
+                ['value' => 'bank', 'label' => 'Bank'],
+                ['value' => 'upi_bank', 'label' => 'UPI and bank'],
+                ['value' => 'cash', 'label' => 'Cash'],
+                ['value' => 'contact_organiser', 'label' => 'Contact organiser'],
+                ['value' => 'razorpay', 'label' => 'Razorpay'],
+            ],
+            'countries' => [
+                'India',
+                'United Arab Emirates',
+                'United Kingdom',
+                'United States',
+                'Singapore',
+                'Australia',
+                'Canada',
+                'Malaysia',
+            ],
+            'cities' => $cities,
+            'venues' => $venues,
+        ];
     }
 
     /**

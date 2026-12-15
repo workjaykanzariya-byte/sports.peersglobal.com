@@ -45,6 +45,32 @@ class OrganiserDeskController extends Controller
                 ->get()
             : [];
 
+        $eligibleOwners = collect();
+        if ($t->organisation) {
+            $memberIds = DB::table('organisation_members')
+                ->where('organisation_id', $t->organisation->id)
+                ->pluck('user_id')
+                ->push($t->organisation->owner_id)
+                ->filter()
+                ->unique()
+                ->values();
+            if ($memberIds->isNotEmpty()) {
+                $eligibleOwners = User::whereIn('id', $memberIds)
+                    ->select('id', 'name', 'email', 'handle', 'athlete_id')
+                    ->orderBy('name')
+                    ->get()
+                    ->map(fn ($u) => [
+                        'id' => $u->id,
+                        'name' => $u->name,
+                        'display_name' => $u->name,
+                        'email' => $u->email,
+                        'handle' => $u->handle,
+                        'athlete_id' => $u->athlete_id,
+                    ])
+                    ->values();
+            }
+        }
+
         return response()->json([
             'tournament' => $t,
             'my_role' => $role,
@@ -57,6 +83,7 @@ class OrganiserDeskController extends Controller
             'overlay' => $overlay,
             'auction' => $auction,
             'conductors' => $conductors,
+            'eligible_owners' => $eligibleOwners,
         ]);
     }
 

@@ -149,7 +149,11 @@ class OrganisationController extends Controller
             return $org;
         });
 
-        return response()->json(['data' => $org], 201);
+        $orgData = $org->toArray();
+        $orgData['my_role'] = 'owner';
+        $orgData['can_create_tournament'] = true;
+
+        return response()->json(['data' => $orgData], 201);
     }
 
     public function update(Request $request, string $slug): JsonResponse
@@ -158,10 +162,10 @@ class OrganisationController extends Controller
         OrganisationPermission::authorize($org, $request->user(), 'admin');
 
         $data = $request->validate([
-            'name' => 'required|string|max:140',
-            'slug' => ['required', 'string', 'max:140', 'alpha_dash', Rule::unique('organisations', 'slug')->ignore($org->id)],
-            'type' => 'required|string|max:50',
-            'city' => 'required|string|max:100',
+            'name' => 'sometimes|required|string|max:140',
+            'slug' => ['sometimes', 'required', 'string', 'max:140', 'alpha_dash', Rule::unique('organisations', 'slug')->ignore($org->id)],
+            'type' => 'sometimes|required|string|max:50',
+            'city' => 'sometimes|required|string|max:100',
             'description' => 'nullable|string|max:2000',
             'sports' => 'nullable|array',
             'logo_url' => 'nullable|url|max:500',

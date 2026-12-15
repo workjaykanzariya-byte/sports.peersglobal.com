@@ -25,6 +25,7 @@ Route::prefix('v1')->group(function () {
 
     // Public Content & Stats
     Route::get('/app-config', [PublicContentController::class, 'appConfig']);
+    Route::get('/lookups', [AppSyncController::class, 'lookups']);
     Route::get('/users/{id}/stats', [PublicContentController::class, 'userStats']);
     Route::get('/stats', [PublicContentController::class, 'stats']);
     Route::get('/faqs', [PublicContentController::class, 'faqs']);

@@ -96,6 +96,7 @@ class TournamentController extends Controller
                 ...$tournament->toArray(),
                 'my_role' => $myRole,
                 'registration_open' => $this->isRegistrationOpen($tournament),
+                'confirmed_registrations' => $tournament->registrations,
             ],
         ]);
     }
@@ -173,7 +174,7 @@ class TournamentController extends Controller
             'payment_method' => $data['payment_method'] ?? 'free',
             'payment_notes' => $data['payment_notes'] ?? null,
             'cover_url' => $data['cover_url'] ?? null,
-            'posters' => $data['posters'] ?? ($data['cover_url'] ? [$data['cover_url']] : []),
+            'posters' => $data['posters'] ?? (! empty($data['cover_url']) ? [$data['cover_url']] : []),
             'rulebook_url' => $data['rulebook_url'] ?? null,
             'whatsapp_url' => $data['whatsapp_url'] ?? null,
             'contact' => $data['contact'] ?? null,
@@ -438,26 +439,107 @@ class TournamentController extends Controller
         $match = FixtureMatch::with('tournament.organisation')->findOrFail($matchId);
         OrganisationPermission::authorize($match->tournament->organisation, $request->user(), 'scorer');
 
+        $raw = $request->all();
+        foreach (['score_a', 'score_b'] as $field) {
+            if (array_key_exists($field, $raw) && (is_int($raw[$field]) || is_float($raw[$field]))) {
+                $raw[$field] = (string) $raw[$field];
+            }
+        }
+        $request->replace($raw);
+
         $data = $request->validate([
             'score_a' => 'required|string|max:60',
             'score_b' => 'required|string|max:60',
             'status' => 'required|in:scheduled,live,completed',
             'winner_name' => 'nullable|string|max:140',
             'score_payload' => 'nullable|array',
+            'expected_revision' => 'nullable|integer|min:1',
+            'mutation_id' => 'nullable|string|max:120',
         ]);
 
-        $match->update($data);
-        $fresh = $match->fresh();
+        $hasRevisionCol = \Illuminate\Support\Facades\Schema::hasColumn('fixture_matches', 'revision');
+        $hasMutationCol = \Illuminate\Support\Facades\Schema::hasColumn('fixture_matches', 'last_mutation_id');
 
-        broadcast(new MatchScoreUpdated(
-            $match->tournament_id,
-            $match->id,
-            $match->court_name,
-            $fresh->toArray()
-        ));
+        $result = DB::transaction(function () use ($matchId, $data, $hasRevisionCol, $hasMutationCol) {
+            $locked = FixtureMatch::with('tournament')->where('id', $matchId)->lockForUpdate()->firstOrFail();
 
-        if ($fresh->status === 'completed') {
-            app(MatchScoringService::class)->advanceKnockoutIfReady($fresh);
+            if ($hasMutationCol && ! empty($data['mutation_id']) && $locked->last_mutation_id === $data['mutation_id']) {
+                return ['status' => 200, 'match' => $locked, 'deduplicated' => true];
+            }
+
+            if ($hasRevisionCol && isset($data['expected_revision'])) {
+                $currentRev = (int) ($locked->revision ?? 1);
+                if ($currentRev !== (int) $data['expected_revision']) {
+                    return ['status' => 409, 'match' => $locked, 'deduplicated' => false];
+                }
+            }
+
+            $updatePayload = [
+                'score_a' => (string) $data['score_a'],
+                'score_b' => (string) $data['score_b'],
+                'status' => $data['status'],
+            ];
+            if (array_key_exists('winner_name', $data)) {
+                $updatePayload['winner_name'] = $data['winner_name'];
+            }
+            if (array_key_exists('score_payload', $data)) {
+                $updatePayload['score_payload'] = $data['score_payload'];
+            }
+            if ($hasRevisionCol) {
+                $updatePayload['revision'] = ((int) ($locked->revision ?? 1)) + 1;
+            }
+            if ($hasMutationCol && ! empty($data['mutation_id'])) {
+                $updatePayload['last_mutation_id'] = $data['mutation_id'];
+            }
+
+            $locked->update($updatePayload);
+
+            return ['status' => 200, 'match' => $locked->fresh('tournament'), 'deduplicated' => false];
+        });
+
+        if ($result['status'] === 409) {
+            return response()->json([
+                'message' => 'Match was updated by another scorer.',
+                'data' => $result['match'],
+            ], 409);
+        }
+
+        $fresh = $result['match'];
+        if (! $result['deduplicated']) {
+            $freshArray = $fresh->toArray();
+            $freshArray['sport'] = $fresh->tournament?->sport;
+            $freshArray['revision'] = (int) ($fresh->revision ?? 1);
+
+            broadcast(new MatchScoreUpdated(
+                $fresh->tournament_id,
+                $fresh->id,
+                $fresh->court_name,
+                $freshArray
+            ));
+
+            $rev = (int) ($fresh->revision ?? 1);
+            foreach (['match.updated', 'fixture.updated'] as $evt) {
+                broadcast(new \App\Events\TournamentLiveUpdated(
+                    $evt,
+                    (string) \Illuminate\Support\Str::uuid(),
+                    (int) $fresh->tournament_id,
+                    (int) $fresh->id,
+                    $rev,
+                    $freshArray
+                ));
+            }
+
+            if ($fresh->status === 'completed') {
+                app(MatchScoringService::class)->advanceKnockoutIfReady($fresh);
+                broadcast(new \App\Events\TournamentLiveUpdated(
+                    'standings.updated',
+                    (string) \Illuminate\Support\Str::uuid(),
+                    (int) $fresh->tournament_id,
+                    (int) $fresh->id,
+                    $rev,
+                    $freshArray
+                ));
+            }
         }
 
         return response()->json(['data' => $fresh]);
