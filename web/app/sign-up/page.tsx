@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, setAuthToken } from '@/lib/api/client';
 import { GalaxyButton } from '@/components/galaxy-button';
+import { GoogleSignInButton } from '@/components/site/GoogleSignInButton';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 
 function SignUpInner() {
@@ -82,6 +83,9 @@ function SignUpInner() {
             Sign up
           </GalaxyButton>
         </form>
+        <div className="border-t border-[#E2E8F0] pt-4">
+          <GoogleSignInButton redirectTo={redirectTo} onError={setErr} />
+        </div>
         <p className="text-xs text-[#64748B] text-center">
           Already have an account?{' '}
           <Link href={`/sign-in?redirect=${encodeURIComponent(redirectTo)}`} className="font-semibold text-[#1D4ED8]">

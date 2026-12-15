@@ -90,6 +90,13 @@ class AuthController extends Controller
             ]);
         }
 
+        $expectedAud = config('services.google.client_id');
+        if (! empty($expectedAud) && (string) $res->json('aud') !== (string) $expectedAud) {
+            throw ValidationException::withMessages([
+                'id_token' => ['Google token audience does not match this application.'],
+            ]);
+        }
+
         $googleId = (string) $res->json('sub');
         $email = (string) $res->json('email');
         $name = (string) ($res->json('name') ?: Str::before($email, '@'));

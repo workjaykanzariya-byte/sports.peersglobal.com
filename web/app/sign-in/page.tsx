@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, setAuthToken } from '@/lib/api/client';
 import { GalaxyButton } from '@/components/galaxy-button';
+import { GoogleSignInButton } from '@/components/site/GoogleSignInButton';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 
 function SignInInner() {
@@ -17,8 +18,6 @@ function SignInInner() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState<string | null>(null);
-  const [googleToken, setGoogleToken] = useState('');
-  const [showGoogleInput, setShowGoogleInput] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -32,19 +31,6 @@ function SignInInner() {
       router.push(redirectTo);
     } catch (e: any) {
       setErr(e?.message || 'Invalid credentials');
-    }
-  }
-
-  async function submitGoogle(e: React.FormEvent) {
-    e.preventDefault();
-    setErr(null);
-    try {
-      const res = await api.post<{ token: string }>('/auth/google', { id_token: googleToken });
-      setAuthToken(res.token);
-      qc.invalidateQueries({ queryKey: ['auth-me'] });
-      router.push(redirectTo);
-    } catch (e: any) {
-      setErr(e?.message || 'Google sign-in failed.');
     }
   }
 
@@ -117,32 +103,8 @@ function SignInInner() {
           </GalaxyButton>
         </form>
 
-        <div className="border-t border-[#E2E8F0] pt-4 space-y-3">
-          <button
-            type="button"
-            onClick={() => setShowGoogleInput((v) => !v)}
-            className="w-full h-11 rounded-full border border-[#DDE3EE] bg-white text-sm font-semibold text-[#0F172A] hover:border-[#1D4ED8]"
-          >
-            Continue with Google
-          </button>
-          {showGoogleInput && (
-            <form onSubmit={submitGoogle} className="space-y-2">
-              <label htmlFor="google-token" className="block text-xs font-medium text-[#64748B]">
-                Google ID Token <span className="text-[#E11D48]">*</span>
-              </label>
-              <input
-                id="google-token"
-                required
-                value={googleToken}
-                onChange={(e) => setGoogleToken(e.target.value)}
-                placeholder="Paste Google OAuth ID token"
-                className="h-11 w-full rounded-xl border border-[#8190A7] px-3 text-xs"
-              />
-              <button type="submit" className="w-full rounded-full bg-[#0F172A] py-2 text-xs font-semibold text-white">
-                Verify Google Token
-              </button>
-            </form>
-          )}
+        <div className="border-t border-[#E2E8F0] pt-4">
+          <GoogleSignInButton redirectTo={redirectTo} onError={setErr} />
         </div>
 
         <p className="text-xs text-[#64748B] text-center">
