@@ -108,8 +108,8 @@ class OrganisationController extends Controller
             'sports' => 'nullable|array',
             'city' => 'required|string|max:100',
             'description' => 'nullable|string|max:2000',
-            'logo_url' => 'nullable|url|max:500',
-            'banner_url' => 'nullable|url|max:500',
+            'logo_url' => 'nullable|string|max:500',
+            'banner_url' => 'nullable|string|max:500',
             'contacts' => 'nullable|array',
             'social_links' => 'nullable|array',
         ]);
@@ -168,8 +168,8 @@ class OrganisationController extends Controller
             'city' => 'sometimes|required|string|max:100',
             'description' => 'nullable|string|max:2000',
             'sports' => 'nullable|array',
-            'logo_url' => 'nullable|url|max:500',
-            'banner_url' => 'nullable|url|max:500',
+            'logo_url' => 'nullable|string|max:500',
+            'banner_url' => 'nullable|string|max:500',
             'contacts' => 'nullable|array',
             'social_links' => 'nullable|array',
         ]);

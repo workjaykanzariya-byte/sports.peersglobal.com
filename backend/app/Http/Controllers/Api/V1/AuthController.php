@@ -134,15 +134,18 @@ class AuthController extends Controller
     {
         $user = $request->user();
         $data = $request->validate([
-            'name' => 'required|string|max:120',
-            'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($user->id)],
-            'handle' => ['required', 'string', 'max:60', 'alpha_dash', Rule::unique('users', 'handle')->ignore($user->id)],
-            'photo_url' => 'nullable|url|max:500',
+            'name' => 'sometimes|required|string|max:120',
+            'email' => ['sometimes', 'required', 'email', Rule::unique('users', 'email')->ignore($user->id)],
+            'handle' => ['sometimes', 'required', 'string', 'max:60', 'alpha_dash', Rule::unique('users', 'handle')->ignore($user->id)],
+            'photo_url' => 'nullable|string|max:500',
         ]);
+
+        if (isset($data['handle'])) {
+            $data['handle'] = strtolower($data['handle']);
+        }
 
         $user->update([
             ...$data,
-            'handle' => strtolower($data['handle']),
             'athlete_id' => $user->athlete_id ?: $this->uniqueAthleteId(),
         ]);
 
