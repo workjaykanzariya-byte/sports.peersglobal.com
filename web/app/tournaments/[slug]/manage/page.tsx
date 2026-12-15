@@ -124,6 +124,9 @@ function OrganiserDeskInner({ slug }: { slug: string }) {
   });
 
   useEffect(() => {
+    if (data?.tournament?.format) {
+      setDrawFormat(data.tournament.format);
+    }
     if (data?.tournament) {
       setVenueInput(data.tournament.venue || '');
       setAutoApprove(Boolean(data.tournament.auto_approve));

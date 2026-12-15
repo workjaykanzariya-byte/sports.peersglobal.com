@@ -91,9 +91,14 @@ class TournamentController extends Controller
             ? OrganisationPermission::roleForUser($tournament->organisation, $user)
             : null;
 
+        $payload = $tournament->toArray();
+        if (isset($payload['organisation']) && is_array($payload['organisation']) && ! in_array($myRole, ['owner', 'admin'], true)) {
+            unset($payload['organisation']['join_code']);
+        }
+
         return response()->json([
             'data' => [
-                ...$tournament->toArray(),
+                ...$payload,
                 'my_role' => $myRole,
                 'registration_open' => $this->isRegistrationOpen($tournament),
                 'confirmed_registrations' => $tournament->registrations,
@@ -286,6 +291,21 @@ class TournamentController extends Controller
 
         $category = TournamentCategory::where('tournament_id', $tournament->id)->findOrFail($data['category_id']);
 
+        // Validate team squad size (B7)
+        if ($category->entry_type === 'team') {
+            $rosterList = array_values(array_filter(array_map(
+                fn ($item) => is_array($item) ? trim((string) ($item['name'] ?? '')) : trim((string) $item),
+                is_array($data['roster'] ?? null) ? $data['roster'] : []
+            )));
+            $minSquad = (int) ($tournament->squad_size ?: 5);
+            $maxSquad = max($minSquad, 18);
+            if (count($rosterList) < $minSquad || count($rosterList) > $maxSquad) {
+                throw ValidationException::withMessages([
+                    'roster' => "Team squad must have between {$minSquad} and {$maxSquad} players (got " . count($rosterList) . ').',
+                ]);
+            }
+        }
+
         // Enforce Pass Type open/close dates and enabled flag if configured
         $passTypeKey = $data['pass_type'] ?? 'team';
         $passRule = DB::table('registration_pass_types')
@@ -345,7 +365,9 @@ class TournamentController extends Controller
         $paymentStatus = $isFree
             ? 'free'
             : ($isManual && $hasProof ? 'submitted' : 'unpaid');
-        $status = $isFree ? 'confirmed' : 'pending_payment';
+        $status = $isFree
+            ? (($tournament->auto_approve ?? false) ? 'confirmed' : 'pending')
+            : 'pending_payment';
 
         $registration = Registration::create([
             'tournament_id' => $tournament->id,
@@ -560,13 +582,44 @@ class TournamentController extends Controller
                 && strcasecmp((string) $m->participant_b_name, 'BYE') !== 0
         );
 
+        $isCricket = strtolower((string) $tournament->sport) === 'cricket';
+        $parseCricketScore = function (?string $raw, array $payload = [], int $inningsIdx = 0): array {
+            if (! empty($payload['innings'][$inningsIdx])) {
+                $inn = $payload['innings'][$inningsIdx];
+                $runs = (int) ($inn['runs'] ?? 0);
+                $balls = (int) ($inn['legal_balls'] ?? $inn['balls'] ?? 0);
+                $overs = $balls > 0 ? ($balls / 6.0) : (float) ($inn['overs_float'] ?? 0);
+                return [$runs, $overs];
+            }
+            $str = (string) ($raw ?? '');
+            $runs = (int) preg_replace('/[^0-9].*$/', '', $str);
+            $overs = 0.0;
+            if (preg_match('/\((\d+)(?:\.(\d))?\)/', $str, $m)) {
+                $overs = (int) $m[1] + ((int) ($m[2] ?? 0) / 6.0);
+            }
+            return [$runs, $overs];
+        };
+
         $tables = [];
         foreach ($cats as $cat) {
             $catMatches = $completed->filter(fn ($m) => ! $m->category_id || (int) $m->category_id === (int) $cat->id || (int) $cat->id === 0);
             $stats = [];
             $ensure = function (string $name) use (&$stats) {
                 if (! isset($stats[$name])) {
-                    $stats[$name] = ['team' => $name, 'played' => 0, 'won' => 0, 'lost' => 0, 'points' => 0, 'difference' => 0];
+                    $stats[$name] = [
+                        'team' => $name,
+                        'played' => 0,
+                        'won' => 0,
+                        'lost' => 0,
+                        'tied' => 0,
+                        'points' => 0,
+                        'difference' => 0,
+                        'runs_for' => 0,
+                        'overs_faced' => 0.0,
+                        'runs_against' => 0,
+                        'overs_bowled' => 0.0,
+                        'nrr' => 0.0,
+                    ];
                 }
             };
             foreach ($catMatches as $m) {
@@ -578,6 +631,28 @@ class TournamentController extends Controller
                 $sb = (int) preg_replace('/[^0-9-].*$/', '', (string) ($m->score_b ?? '0'));
                 $stats[$m->participant_a_name]['difference'] += ($sa - $sb);
                 $stats[$m->participant_b_name]['difference'] += ($sb - $sa);
+
+                if ($isCricket) {
+                    $payload = is_array($m->score_payload) ? $m->score_payload : [];
+                    [$ra, $oa] = $parseCricketScore($m->score_a, $payload, 0);
+                    [$rb, $ob] = $parseCricketScore($m->score_b, $payload, 1);
+                    if ($oa <= 0) {
+                        $oa = 20.0;
+                    }
+                    if ($ob <= 0) {
+                        $ob = 20.0;
+                    }
+                    $stats[$m->participant_a_name]['runs_for'] += $ra;
+                    $stats[$m->participant_a_name]['overs_faced'] += $oa;
+                    $stats[$m->participant_a_name]['runs_against'] += $rb;
+                    $stats[$m->participant_a_name]['overs_bowled'] += $ob;
+
+                    $stats[$m->participant_b_name]['runs_for'] += $rb;
+                    $stats[$m->participant_b_name]['overs_faced'] += $ob;
+                    $stats[$m->participant_b_name]['runs_against'] += $ra;
+                    $stats[$m->participant_b_name]['overs_bowled'] += $oa;
+                }
+
                 if ($m->winner_name === $m->participant_a_name) {
                     $stats[$m->participant_a_name]['won']++;
                     $stats[$m->participant_a_name]['points'] += 2;
@@ -587,13 +662,22 @@ class TournamentController extends Controller
                     $stats[$m->participant_b_name]['points'] += 2;
                     $stats[$m->participant_a_name]['lost']++;
                 } else {
+                    $stats[$m->participant_a_name]['tied']++;
+                    $stats[$m->participant_b_name]['tied']++;
                     $stats[$m->participant_a_name]['points'] += 1;
                     $stats[$m->participant_b_name]['points'] += 1;
                 }
             }
-            $rows = array_values($stats);
-            usort($rows, fn ($a, $b) => ($b['points'] <=> $a['points']) ?: ($b['difference'] <=> $a['difference']) ?: ($b['won'] <=> $a['won']));
-            $tables[] = ['category_id' => $cat->id, 'category_name' => $cat->name, 'rows' => $rows];
+            $rows = array_map(function ($row) use ($isCricket) {
+                if ($isCricket && $row['overs_faced'] > 0 && $row['overs_bowled'] > 0) {
+                    $row['nrr'] = round(($row['runs_for'] / $row['overs_faced']) - ($row['runs_against'] / $row['overs_bowled']), 3);
+                }
+                return $row;
+            }, array_values($stats));
+            usort($rows, fn ($a, $b) => ($b['points'] <=> $a['points'])
+                ?: ($isCricket ? ($b['nrr'] <=> $a['nrr']) : ($b['difference'] <=> $a['difference']))
+                ?: ($b['won'] <=> $a['won']));
+            $tables[] = ['category_id' => $cat->id, 'category_name' => $cat->name, 'sport' => $tournament->sport, 'rows' => $rows];
         }
 
         return response()->json(['data' => $tables]);

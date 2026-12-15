@@ -144,6 +144,14 @@ export default function TournamentDetailPage({ params }: { params: Promise<{ slu
             <div className="text-xs font-semibold uppercase tracking-wider text-[#1D4ED8]">
               Organiser Controls ({tournament.my_role})
             </div>
+            {!regOpen && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                <span>Registrations are currently closed. Open them when you are ready to accept entries.</span>
+                <button type="button" onClick={toggleRegs} className="font-semibold text-[#1D4ED8] underline">
+                  Open registration now
+                </button>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2 text-xs font-semibold">
               <Link href={`/tournaments/${slug}/manage`} className="rounded-full bg-[#0F172A] px-3.5 py-2 text-white">
                 Review registrations
@@ -353,7 +361,7 @@ export default function TournamentDetailPage({ params }: { params: Promise<{ slu
                             <th className="px-3 py-2 text-right">W</th>
                             <th className="px-3 py-2 text-right">L</th>
                             <th className="px-3 py-2 text-right">Pts</th>
-                            <th className="px-3 py-2 text-right">Diff</th>
+                            <th className="px-3 py-2 text-right">{tournament.sport === 'cricket' ? 'NRR' : 'Diff'}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#E2E8F0]">

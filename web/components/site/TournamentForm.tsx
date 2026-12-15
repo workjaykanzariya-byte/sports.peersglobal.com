@@ -30,6 +30,20 @@ const SPORTS = [
 const DIVISION_PRESETS = ['U9', 'U11', 'U13', 'U15', 'U17', 'U19', 'U21', 'Open', '35+', '45+', "Women's", 'Mixed'];
 const COUNTRIES = ['India', 'United Arab Emirates', 'Singapore', 'United Kingdom', 'United States', 'Other'];
 
+const SPORT_SQUAD_RULES: Record<string, { min: number; max: number; defaultSize: number; teamSport: boolean }> = {
+  cricket: { min: 11, max: 18, defaultSize: 11, teamSport: true },
+  football: { min: 5, max: 18, defaultSize: 11, teamSport: true },
+  kabaddi: { min: 7, max: 14, defaultSize: 7, teamSport: true },
+  volleyball: { min: 6, max: 14, defaultSize: 6, teamSport: true },
+  basketball: { min: 5, max: 15, defaultSize: 5, teamSport: true },
+};
+
+function formatLabel(fmt: string): string {
+  if (fmt === 'round_robin') return 'Round Robin';
+  if (fmt === 'group_knockout') return 'Group + Knockout';
+  return 'Knockout';
+}
+
 const PAYMENT_METHODS = [
   { value: 'free', label: 'Free' },
   { value: 'upi', label: 'UPI' },
@@ -68,15 +82,19 @@ export function TournamentForm({
     retry: false,
   });
 
-  const { data: venuesRes } = useQuery({
-    queryKey: ['saved-venues'],
-    queryFn: () => api.get<{ data: { id: number; name: string; city: string; address: string }[] }>('/venues'),
-    retry: false,
-  });
-
   const [organisationId, setOrganisationId] = useState<string>(
     initial?.organisation_id ? String(initial.organisation_id) : initialOrgId || ''
   );
+
+  const { data: venuesRes } = useQuery({
+    queryKey: ['saved-venues', organisationId],
+    queryFn: () =>
+      api.get<{ data: { id: number; name: string; city: string; address: string }[] }>(
+        `/venues?organisation_id=${encodeURIComponent(organisationId)}`
+      ),
+    enabled: Boolean(organisationId),
+    retry: false,
+  });
   const [title, setTitle] = useState(initial?.title || '');
   const [slug, setSlug] = useState(initial?.slug || '');
   const [sport, setSport] = useState(initial?.sport || 'cricket');
@@ -169,9 +187,15 @@ export function TournamentForm({
       }
     }
     if (idx === 2) {
-      if (Number(squadSize) < 5 || Number(squadSize) > 15) {
-        setErr('Players per team must be between 5 and 15.');
-        return false;
+      const rule = SPORT_SQUAD_RULES[sport];
+      const hasTeamCat = categories.some((c) => c.entry_type === 'team');
+      if (rule?.teamSport || hasTeamCat) {
+        const min = rule?.min ?? 5;
+        const max = rule?.max ?? 18;
+        if (Number(squadSize) < min || Number(squadSize) > max) {
+          setErr(`Players per team must be between ${min} and ${max} for ${sport}.`);
+          return false;
+        }
       }
     }
     if (idx === 3) {
@@ -413,10 +437,22 @@ export function TournamentForm({
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div>
-                <label htmlFor="wiz-squad" className="block text-xs font-semibold">Players per Team (5–15) <span className="text-[#E11D48]">*</span></label>
-                <input id="wiz-squad" type="number" min={5} max={15} value={squadSize} onChange={(e) => setSquadSize(Number(e.target.value))} className="mt-1 h-11 w-full rounded-xl border border-[#8190A7] px-3 text-sm" />
-              </div>
+              {(SPORT_SQUAD_RULES[sport]?.teamSport || categories.some((c) => c.entry_type === 'team')) && (
+                <div>
+                  <label htmlFor="wiz-squad" className="block text-xs font-semibold">
+                    Players per Team ({SPORT_SQUAD_RULES[sport]?.min ?? 5}–{SPORT_SQUAD_RULES[sport]?.max ?? 18}) <span className="text-[#E11D48]">*</span>
+                  </label>
+                  <input
+                    id="wiz-squad"
+                    type="number"
+                    min={SPORT_SQUAD_RULES[sport]?.min ?? 5}
+                    max={SPORT_SQUAD_RULES[sport]?.max ?? 18}
+                    value={squadSize}
+                    onChange={(e) => setSquadSize(e.target.value === '' ? 0 : Number(e.target.value))}
+                    className="mt-1 h-11 w-full rounded-xl border border-[#8190A7] px-3 text-sm"
+                  />
+                </div>
+              )}
               <div>
                 <label htmlFor="wiz-curr" className="block text-xs font-semibold">Currency</label>
                 <input id="wiz-curr" value={currency} onChange={(e) => setCurrency(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-[#8190A7] px-3 text-sm" />
@@ -426,6 +462,14 @@ export function TournamentForm({
                 <input id="wiz-prize" value={prizePool} onChange={(e) => setPrizePool(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-[#8190A7] px-3 text-sm" />
               </div>
             </div>
+            <label className="flex items-center gap-2 text-xs font-medium text-[#0F172A] pt-1">
+              <input
+                type="checkbox"
+                checked={acceptRegistrations}
+                onChange={(e) => setAcceptRegistrations(e.target.checked)}
+              />
+              Open registrations immediately on publish
+            </label>
 
             <div>
               <label htmlFor="wiz-pm" className="block text-xs font-semibold">Payment Method</label>
@@ -597,11 +641,14 @@ export function TournamentForm({
           <div className="space-y-2 text-sm text-[#0F172A]">
             <h2 className="text-lg font-semibold">Preview Before Saving</h2>
             <div><strong>Name:</strong> {title || '—'}</div>
-            <div><strong>Sport &amp; Format:</strong> {sport} · {format}</div>
+            <div><strong>Sport &amp; Format:</strong> {SPORTS.find((s) => s.slug === sport)?.label || sport} · {formatLabel(format)}</div>
             <div><strong>Dates:</strong> {startDate} to {endDate}</div>
-            <div><strong>Venue:</strong> {venue}, {city}, {country}</div>
-            <div><strong>Players per Team:</strong> {squadSize}</div>
-            <div><strong>Payment Method:</strong> {paymentMethod}</div>
+            <div><strong>Venue:</strong> {venue.toLowerCase().includes(city.toLowerCase()) ? `${venue}, ${country}` : `${venue}, ${city}, ${country}`}</div>
+            {(SPORT_SQUAD_RULES[sport]?.teamSport || categories.some((c) => c.entry_type === 'team')) && (
+              <div><strong>Players per Team:</strong> {squadSize}</div>
+            )}
+            <div><strong>Registrations:</strong> {acceptRegistrations ? 'Open on publish' : 'Closed initially (can open anytime)'}</div>
+            <div><strong>Payment Method:</strong> {PAYMENT_METHODS.find((m) => m.value === paymentMethod)?.label || paymentMethod}</div>
             <div><strong>Divisions:</strong> {categories.map((c) => `${c.name} (${c.entry_type} · ${currency} ${c.entry_fee})`).join(', ')}</div>
           </div>
         )}

@@ -59,6 +59,24 @@ class PublicContentController extends Controller
 
     public function venues(Request $request): JsonResponse
     {
+        if ($request->filled('organisation_id')) {
+            $orgId = (int) $request->query('organisation_id');
+            $orgVenues = Tournament::where('organisation_id', $orgId)
+                ->whereNotNull('venue')
+                ->select('venue', 'city')
+                ->distinct()
+                ->get()
+                ->values()
+                ->map(fn ($t, $idx) => [
+                    'id' => $idx + 1,
+                    'name' => $t->venue,
+                    'city' => $t->city ?? '',
+                    'address' => $t->city ?? '',
+                ]);
+
+            return response()->json(['data' => $orgVenues]);
+        }
+
         if ($request->has('page')) {
             $perPage = min(100, max(1, (int) $request->query('per_page', 15)));
             $p = Venue::paginate($perPage);

@@ -86,8 +86,16 @@ export default function TournamentRegisterPage({ params }: { params: Promise<{ s
         .map((s) => s.trim())
         .filter(Boolean);
 
+      const minSquad = (tournament as any).squad_size || 5;
+      const maxSquad = Math.max(minSquad, 18);
+      if (selectedCat.entry_type === 'team' && (roster.length < minSquad || roster.length > maxSquad)) {
+        setErrMsg(`Team squad must have between ${minSquad} and ${maxSquad} players (you entered ${roster.length}).`);
+        setSubmitting(false);
+        return;
+      }
+
       const res = await api.post<{
-        data: { id: number; pass_code: string };
+        data: { id: number; pass_code: string; status: string };
         requires_razorpay: boolean;
         is_manual_payment: boolean;
       }>(`/tournaments/${tournament.slug}/register`, {
@@ -103,9 +111,11 @@ export default function TournamentRegisterPage({ params }: { params: Promise<{ s
       });
 
       setDoneMsg(
-        res.is_manual_payment
-          ? `Registration submitted (Pass Code: ${res.data.pass_code}). Organiser will verify your payment.`
-          : `Registration confirmed! Your Pass Code is ${res.data.pass_code}.`
+        res.data.status === 'confirmed'
+          ? `Registration confirmed! Your Pass Code is ${res.data.pass_code}.`
+          : res.is_manual_payment
+            ? `Registration submitted (Pass Code: ${res.data.pass_code}). Organiser will verify your payment.`
+            : `Registration submitted (Pass Code: ${res.data.pass_code}). Pending organiser approval.`
       );
       setParticipantName('');
       setPartnerName('');
@@ -141,13 +151,30 @@ export default function TournamentRegisterPage({ params }: { params: Promise<{ s
           </div>
         )}
 
-        {doneMsg && (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 flex gap-2">
-            <CheckCircle2 className="h-5 w-5 shrink-0" />
-            <span>{doneMsg}</span>
+        {doneMsg ? (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 space-y-4">
+            <div className="flex items-start gap-3 text-emerald-900">
+              <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600" />
+              <div>
+                <h2 className="text-lg font-semibold">Registration Received</h2>
+                <p className="mt-1 text-sm">{doneMsg}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <GalaxyButton href={`/tournaments/${slug}`} variant="gradient" size="sm">
+                Back to Tournament
+              </GalaxyButton>
+              <button
+                type="button"
+                onClick={() => setDoneMsg(null)}
+                className="rounded-full border border-[#DDE3EE] bg-white px-4 py-2 text-xs font-semibold text-[#0F172A]"
+              >
+                Register Another Entry
+              </button>
+            </div>
           </div>
-        )}
-
+        ) : (
+        <>
         {errMsg && (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-[#E11D48]">
             {errMsg}
@@ -188,7 +215,7 @@ export default function TournamentRegisterPage({ params }: { params: Promise<{ s
             <label htmlFor="reg-name" className="block text-xs font-semibold text-[#0F172A]">
               Player / Captain Name <span className="text-[#E11D48]">*</span>
             </label>
-            <input id="reg-name" required value={participantName} onChange={(e) => setParticipantName(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-[#8190A7] px-3.5 text-sm" />
+            <input id="reg-name" autoComplete="name" required value={participantName} onChange={(e) => setParticipantName(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-[#8190A7] px-3.5 text-sm" />
           </div>
 
           {selectedCat?.entry_type === 'doubles' && (
@@ -196,7 +223,7 @@ export default function TournamentRegisterPage({ params }: { params: Promise<{ s
               <label htmlFor="reg-partner" className="block text-xs font-semibold text-[#0F172A]">
                 Partner Name <span className="text-[#E11D48]">*</span>
               </label>
-              <input id="reg-partner" required value={partnerName} onChange={(e) => setPartnerName(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-[#8190A7] px-3.5 text-sm" />
+              <input id="reg-partner" autoComplete="off" required value={partnerName} onChange={(e) => setPartnerName(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-[#8190A7] px-3.5 text-sm" />
             </div>
           )}
 
@@ -206,13 +233,18 @@ export default function TournamentRegisterPage({ params }: { params: Promise<{ s
                 <label htmlFor="reg-team" className="block text-xs font-semibold text-[#0F172A]">
                   Team Name <span className="text-[#E11D48]">*</span>
                 </label>
-                <input id="reg-team" required value={teamName} onChange={(e) => setTeamName(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-[#8190A7] px-3.5 text-sm" />
+                <input id="reg-team" autoComplete="off" required value={teamName} onChange={(e) => setTeamName(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-[#8190A7] px-3.5 text-sm" />
               </div>
               <div>
-                <label htmlFor="reg-roster" className="block text-xs font-semibold text-[#0F172A]">
-                  Squad Players (one name per line)
-                </label>
-                <textarea id="reg-roster" rows={4} value={rosterText} onChange={(e) => setRosterText(e.target.value)} className="mt-1 w-full rounded-xl border border-[#8190A7] p-3 text-sm" />
+                <div className="flex items-center justify-between">
+                  <label htmlFor="reg-roster" className="block text-xs font-semibold text-[#0F172A]">
+                    Squad Players (one name per line) <span className="text-[#E11D48]">*</span>
+                  </label>
+                  <span className="text-[11px] text-[#64748B]">
+                    {rosterText.split('\n').map((s) => s.trim()).filter(Boolean).length} / {(tournament as any).squad_size || 5} required
+                  </span>
+                </div>
+                <textarea id="reg-roster" autoComplete="off" rows={5} value={rosterText} onChange={(e) => setRosterText(e.target.value)} className="mt-1 w-full rounded-xl border border-[#8190A7] p-3 text-sm" />
               </div>
             </>
           )}
@@ -222,13 +254,13 @@ export default function TournamentRegisterPage({ params }: { params: Promise<{ s
               <label htmlFor="reg-email" className="block text-xs font-semibold text-[#0F172A]">
                 Email <span className="text-[#E11D48]">*</span>
               </label>
-              <input id="reg-email" required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-[#8190A7] px-3.5 text-sm" />
+              <input id="reg-email" autoComplete="email" required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-[#8190A7] px-3.5 text-sm" />
             </div>
             <div>
               <label htmlFor="reg-phone" className="block text-xs font-semibold text-[#0F172A]">
                 Phone <span className="text-[#E11D48]">*</span>
               </label>
-              <input id="reg-phone" required value={phone} onChange={(e) => setPhone(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-[#8190A7] px-3.5 text-sm" />
+              <input id="reg-phone" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-[#8190A7] px-3.5 text-sm" />
             </div>
           </div>
 
@@ -295,6 +327,8 @@ export default function TournamentRegisterPage({ params }: { params: Promise<{ s
                 : `Submit Registration (₹${selectedCat.entry_fee})`}
           </GalaxyButton>
         </form>
+        )}
+        </>
         )}
       </div>
     </div>
