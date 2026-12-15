@@ -57,7 +57,7 @@ function SignUpInner() {
           </div>
           <div>
             <label htmlFor="su-handle" className="block text-xs font-semibold text-[#0F172A]">
-              Unique Handle (optional)
+              Display Name (optional)
             </label>
             <input id="su-handle" value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="e.g. aarav_mehta" className="mt-1 h-12 w-full rounded-xl border border-[#8190A7] px-3.5 text-sm" />
           </div>
