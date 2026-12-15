@@ -15,12 +15,16 @@ class UploadController extends Controller
         }
 
         $request->validate([
-            'file' => 'required|file|mimes:jpg,jpeg,png,webp,gif,pdf|max:5120',
-            'folder' => 'nullable|in:logos,banners,posters,rulebooks,proofs',
+            'file' => 'required|file|mimes:jpg,jpeg,png,webp,gif,heic,heif,pdf|max:5120',
+            'folder' => 'nullable|in:logos,banners,posters,rulebooks,proofs,avatars,profiles,photos,users,general',
         ]);
 
         $file = $request->file('file');
         if (! $file || ! $file->isValid()) {
+            $errCode = $file ? $file->getError() : null;
+            if ($errCode === UPLOAD_ERR_INI_SIZE || $errCode === UPLOAD_ERR_FORM_SIZE) {
+                return response()->json(['message' => 'File exceeds maximum upload size (5 MB).'], 413);
+            }
             return response()->json(['message' => 'Uploaded file is invalid.'], 422);
         }
 
