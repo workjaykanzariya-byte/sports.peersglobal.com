@@ -7,7 +7,7 @@
 
 ## 1. Production & Staging Base URLs
 - **Local:** `http://127.0.0.1:8000/api/v1` (`APP_URL` on backend, `NEXT_PUBLIC_API_URL` on frontend)
-- **Staging / Production:** **None deployed yet.** Planned production domain is `https://peerssports.com/api/v1` (CORS already whitelists `https://peerssports.com` and `https://www.peerssports.com`). Configure separate `APP_URL` env values per environment.
+- **Production:** `https://sports.peersglobal.com/api/v1` (live subdomain; CORS already whitelists `https://sports.peersglobal.com`). Configure separate `APP_URL` env values per environment.
 
 ---
 
@@ -21,7 +21,7 @@
 - **Response (`201 Created`):**
   ```json
   {
-    "url": "http://127.0.0.1:8000/storage/uploads/posters/abc123.jpg",
+    "url": "https://sports.peersglobal.com/storage/uploads/posters/abc123.jpg",
     "path": "uploads/posters/abc123.jpg"
   }
   ```
@@ -335,7 +335,7 @@ Requires `scorer+` role on the tournament's organisation. Returns:
   "prize_pool": "INR 50,000",
   "payment_method": "upi",
   "payment_notes": "Pay to skyline@upi and enter UTR.",
-  "posters": ["http://127.0.0.1:8000/storage/uploads/posters/poster1.jpg"],
+  "posters": ["https://sports.peersglobal.com/storage/uploads/posters/poster1.jpg"],
   "custom_questions": [
     {"label": "Date of Birth", "type": "date_of_birth", "required": true},
     {"label": "T-Shirt Size", "type": "dropdown", "options": ["S", "M", "L", "XL"], "required": true}
