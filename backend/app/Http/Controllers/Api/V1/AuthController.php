@@ -73,65 +73,6 @@ class AuthController extends Controller
         ]);
     }
 
-    public function googleLogin(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'id_token' => 'required|string',
-            'device_name' => 'nullable|string|max:100',
-        ]);
-
-        $res = Http::timeout(8)->get('https://oauth2.googleapis.com/tokeninfo', [
-            'id_token' => $data['id_token'],
-        ]);
-
-        if (! $res->ok() || empty($res->json('email')) || empty($res->json('sub'))) {
-            throw ValidationException::withMessages([
-                'id_token' => ['Could not verify Google sign-in token.'],
-            ]);
-        }
-
-        $expectedAud = config('services.google.client_id');
-        if (! empty($expectedAud) && (string) $res->json('aud') !== (string) $expectedAud) {
-            throw ValidationException::withMessages([
-                'id_token' => ['Google token audience does not match this application.'],
-            ]);
-        }
-
-        $googleId = (string) $res->json('sub');
-        $email = (string) $res->json('email');
-        $name = (string) ($res->json('name') ?: Str::before($email, '@'));
-        $photo = $res->json('picture');
-
-        $user = User::where('google_id', $googleId)->orWhere('email', $email)->first();
-
-        if (! $user) {
-            $user = User::create([
-                'name' => $name,
-                'email' => $email,
-                'google_id' => $googleId,
-                'photo_url' => $photo,
-                'handle' => $this->uniqueHandle($name),
-                'athlete_id' => $this->uniqueAthleteId(),
-                'password' => Hash::make(Str::random(32)),
-                'email_verified_at' => now(),
-            ]);
-        } else {
-            $user->update([
-                'google_id' => $user->google_id ?: $googleId,
-                'photo_url' => $user->photo_url ?: $photo,
-                'athlete_id' => $user->athlete_id ?: $this->uniqueAthleteId(),
-                'handle' => $user->handle ?: $this->uniqueHandle($user->name),
-            ]);
-        }
-
-        $token = $user->createToken($data['device_name'] ?? 'peers-sports-google')->plainTextToken;
-
-        return response()->json([
-            'user' => $this->serializeUser($user->fresh()),
-            'token' => $token,
-        ]);
-    }
-
     public function forgotPassword(Request $request): JsonResponse
     {
         $data = $request->validate([
