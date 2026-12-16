@@ -365,3 +365,23 @@ Requires `scorer+` role on the tournament's organisation. Returns:
   - `private-auction.{id}` (event: `.auction.updated`) — authorized for any signed-in user
   - `private-match.{id}` (event: `.match.score.updated`) — authorized for any signed-in user
   - `private-user.{id}` — authorized only when `$user->id === $id`
+
+
+---
+
+## Teams, Players & Sport-Specific Scoring Endpoints (Added Dec 2026)
+
+- **`GET /api/v1/sports`** (public): Returns `config('sports')` array for all 14 sports (`slug`, `name`, `scoring_model`, `entry_types`, `squad_min`, `squad_max`, `playing_size`, `match_formats`, `default_points`, `standings_columns`, `tiebreakers`, `roles`).
+- **`GET /api/v1/tournaments/{slug}/teams`** (public): Lists tournament teams with `team_players.player`, `squad_count`, `min_squad`, `below_minimum`.
+- **`POST /api/v1/tournaments/{slug}/teams`** (auth `admin+`): `{ name, short_code?, city?, colour?, group_name?, squad?: [] }` → `201`.
+- **`GET/PATCH/DELETE /api/v1/teams/{id}`**: Team detail/update/delete.
+- **`POST /api/v1/teams/{id}/players`** (auth `admin+`): Single `{ full_name|player_id, jersey_no?, role?, is_captain?, is_vice_captain?, is_wicketkeeper?, position?, status? }` or bulk `{ players: [...] }` → `201`.
+- **`PATCH/DELETE /api/v1/teams/{id}/players/{playerId}`** (auth `admin+`): Update role/status (`active`/`bench`) or remove player.
+- **`POST /api/v1/teams/{id}/invites`** & **`POST /api/v1/invites/{code}/accept`**: Generate/accept team invite linking user to `Player`.
+- **`GET /api/v1/players?q=`** & **`GET /api/v1/players/{id}`**: Player search and career stats profile.
+- **`GET /api/v1/matches/{id}`** (public): Returns fixture + `state` (full scorecard) + `revision` + `teams` + `sport_config`.
+- **`POST /api/v1/matches/{id}/start`** (auth `scorer+`): `{ overs?, players_per_side?, toss_winner?, toss_decision?, playing_xi_a?, playing_xi_b?, opening_batters?, opening_bowler? }` → initializes `match_states` & sets status `live`.
+- **`POST /api/v1/matches/{id}/events`** (auth `scorer+`): `{ type, payload, client_mutation_id?, revision? }` → `201` (or `200` if `client_mutation_id` deduplicated, `409` on stale `revision`, `422` on invalid sport rule or completed match, `403` for non-scorer).
+- **`POST /api/v1/matches/{id}/undo`** (auth `scorer+`): Reverts last event and replays state from `initialState`.
+- **`POST /api/v1/matches/{id}/finish`** (auth `scorer+`): `{ result_type?, winner_team_id?, winner_name?, note? }` → completes match and advances knockout.
+- **`GET /api/v1/matches/{id}/stream`** (public SSE): Emits `connected` and `match.updated` events whenever `revision` changes.

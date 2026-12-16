@@ -320,7 +320,11 @@ export default function TournamentDetailPage({ params }: { params: Promise<{ slu
                 <p className="text-sm text-[#64748B]">Draws and matches have not been published yet.</p>
               ) : (
                 tournament.fixtures!.map((m) => (
-                  <div key={m.id} className="rounded-xl border border-[#DDE3EE] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <Link
+                    key={m.id}
+                    href={`/tournaments/${slug}/matches/${m.id}`}
+                    className="rounded-xl border border-[#DDE3EE] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:border-[#1D4ED8] transition-colors"
+                  >
                     <div>
                       <div className="text-xs font-semibold uppercase text-[#1D4ED8]">
                         {m.round_name} · {m.court_name || 'Court 1'}
@@ -329,10 +333,11 @@ export default function TournamentDetailPage({ params }: { params: Promise<{ slu
                         {m.participant_a_name} vs {m.participant_b_name}
                       </div>
                     </div>
-                    <div className="text-sm font-semibold text-[#0F172A]">
-                      {m.score_a ? `${m.score_a} | ${m.score_b}` : m.status.toUpperCase()}
+                    <div className="flex items-center gap-3 text-sm font-semibold text-[#0F172A]">
+                      <span>{m.score_a ? `${m.score_a} | ${m.score_b}` : m.status.toUpperCase()}</span>
+                      <span className="text-xs text-[#1D4ED8]">Scorecard →</span>
                     </div>
-                  </div>
+                  </Link>
                 ))
               )}
             </div>

@@ -931,19 +931,27 @@ function OrganiserDeskInner({ slug }: { slug: string }) {
                         </div>
                         <div className="font-semibold">{m.participant_a_name} vs {m.participant_b_name}</div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingMatchId(editingMatchId === m.id ? null : m.id);
-                          setEditMatchA(m.participant_a_name || '');
-                          setEditMatchB(m.participant_b_name || '');
-                          setEditMatchCourt(m.court_name || 'Court 1');
-                          setEditMatchTime(m.scheduled_at ? String(m.scheduled_at).slice(0, 16) : '');
-                        }}
-                        className="rounded-full border border-[#DDE3EE] px-3 py-1 text-xs font-semibold hover:border-[#1D4ED8]"
-                      >
-                        {editingMatchId === m.id ? 'Close' : 'Edit Match'}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/tournaments/${slug}/matches/${m.id}/score`}
+                          className="rounded-full bg-[#1D4ED8] px-3 py-1 text-xs font-semibold text-white hover:opacity-90"
+                        >
+                          Score Live
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingMatchId(editingMatchId === m.id ? null : m.id);
+                            setEditMatchA(m.participant_a_name || '');
+                            setEditMatchB(m.participant_b_name || '');
+                            setEditMatchCourt(m.court_name || 'Court 1');
+                            setEditMatchTime(m.scheduled_at ? String(m.scheduled_at).slice(0, 16) : '');
+                          }}
+                          className="rounded-full border border-[#DDE3EE] px-3 py-1 text-xs font-semibold hover:border-[#1D4ED8]"
+                        >
+                          {editingMatchId === m.id ? 'Close' : 'Edit Match'}
+                        </button>
+                      </div>
                     </div>
                     {editingMatchId === m.id && (
                       <form
