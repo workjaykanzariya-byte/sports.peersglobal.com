@@ -52,7 +52,9 @@ Route::prefix('v1')->group(function () {
     Route::get('/tournaments/{slug}', [TournamentController::class, 'show']);
     Route::get('/tournaments/{slug}/standings', [TournamentController::class, 'standings']);
     Route::get('/tournaments/{slug}/winners', [TournamentController::class, 'winners']);
+    Route::get('/matches/{id}', [MatchScoringController::class, 'show']);
     Route::get('/matches/{id}/events', [MatchScoringController::class, 'index']);
+    Route::get('/matches/{id}/stream', [MatchScoringController::class, 'stream']);
     Route::post('/tournaments/{slug}/register', [TournamentController::class, 'register']);
 
     // Crew Marketplace
@@ -123,8 +125,11 @@ Route::prefix('v1')->group(function () {
         Route::delete('/tournaments/{slug}', [TournamentController::class, 'destroy']);
         Route::post('/tournaments/{slug}/draws', [TournamentController::class, 'generateDraws']);
         Route::patch('/matches/{matchId}/score', [TournamentController::class, 'updateScore']);
+        Route::post('/matches/{id}/start', [MatchScoringController::class, 'start']);
         Route::post('/matches/{id}/events', [MatchScoringController::class, 'storeBatch']);
         Route::post('/matches/{id}/events/undo', [MatchScoringController::class, 'undo']);
+        Route::post('/matches/{id}/undo', [MatchScoringController::class, 'undo']);
+        Route::post('/matches/{id}/finish', [MatchScoringController::class, 'finish']);
         Route::post('/tournaments/{slug}/manage/certificates', [OrganiserDeskController::class, 'issueCertificate']);
 
         // Organiser Desk (/tournaments/{slug}/manage)
