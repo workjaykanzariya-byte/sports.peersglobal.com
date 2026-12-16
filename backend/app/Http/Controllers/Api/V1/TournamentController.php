@@ -102,6 +102,11 @@ class TournamentController extends Controller
                 'my_role' => $myRole,
                 'registration_open' => $this->isRegistrationOpen($tournament),
                 'confirmed_registrations' => $tournament->registrations,
+                'teams' => \App\Models\Team::where('tournament_id', $tournament->id)
+                    ->where('status', 'confirmed')
+                    ->with('teamPlayers.player')
+                    ->orderBy('id')
+                    ->get(),
             ],
         ]);
     }
@@ -387,6 +392,38 @@ class TournamentController extends Controller
             'payment_status' => $paymentStatus,
             'status' => $status,
         ]);
+
+        if ($category->entry_type === 'team') {
+            $tName = trim((string) ($data['team_name'] ?? $data['participant_name']));
+            $team = \App\Models\Team::create([
+                'tournament_id' => $tournament->id,
+                'organisation_id' => $tournament->organisation_id,
+                'category_id' => $category->id,
+                'registration_id' => $registration->id,
+                'name' => $tName,
+                'short_code' => strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $tName), 0, 4)),
+                'city' => $tournament->city,
+                'colour' => '#1D4ED8',
+                'status' => $status === 'confirmed' ? 'confirmed' : 'pending',
+                'invite_code' => 'TM-' . strtoupper(Str::random(6)),
+            ]);
+            foreach ((array) ($data['roster'] ?? []) as $idx => $item) {
+                $pName = is_array($item) ? trim((string) ($item['name'] ?? $item['full_name'] ?? '')) : trim((string) $item);
+                if ($pName === '') {
+                    continue;
+                }
+                $player = \App\Models\Player::create(['full_name' => $pName]);
+                \App\Models\TeamPlayer::create([
+                    'team_id' => $team->id,
+                    'player_id' => $player->id,
+                    'is_captain' => $idx === 0,
+                    'status' => 'active',
+                ]);
+                if ($idx === 0) {
+                    $team->update(['captain_player_id' => $player->id]);
+                }
+            }
+        }
 
         if ($tournament->email_on_submit ?? true) {
             Mail::to($registration->email)->send(new PeersTransactionalMail(

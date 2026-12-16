@@ -22,6 +22,11 @@ use Illuminate\Validation\ValidationException;
 
 class PublicContentController extends Controller
 {
+    public function sports(): JsonResponse
+    {
+        return response()->json(['data' => array_values(config('sports', []))]);
+    }
+
     public function faqs(): JsonResponse
     {
         return response()->json(['data' => Faq::orderBy('sort_order')->get()]);

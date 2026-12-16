@@ -33,6 +33,7 @@ export default function TournamentDetailPage({ params }: { params: Promise<{ slu
         data: Tournament & {
           fixtures?: any[];
           registrations?: any[];
+          teams?: any[];
           my_role?: string | null;
           prize_pool?: string | null;
           whatsapp_url?: string | null;
@@ -238,9 +239,49 @@ export default function TournamentDetailPage({ params }: { params: Promise<{ slu
           )}
 
           {tab === 'Teams or Players' && (
-            <div className="space-y-3">
-              <h2 className="text-xl font-semibold text-[#0F172A]">Confirmed Entries</h2>
-              {(tournament.registrations ?? []).length === 0 ? (
+            <div className="space-y-4">
+              <h2 className="text-xl font-semibold text-[#0F172A]">Confirmed Teams &amp; Players</h2>
+              {((tournament as any).teams ?? []).length > 0 ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {((tournament as any).teams as any[]).map((tm) => (
+                    <div key={tm.id} className="rounded-xl border border-[#DDE3EE] bg-white p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold text-white"
+                            style={{ backgroundColor: tm.colour || '#1D4ED8' }}
+                          >
+                            {tm.short_code || tm.name?.slice(0, 3).toUpperCase()}
+                          </span>
+                          <div>
+                            <div className="font-semibold text-[#0F172A]">{tm.name}</div>
+                            {tm.city && <div className="text-xs text-[#64748B]">{tm.city}</div>}
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-[#F8FAFC] border border-[#DDE3EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#64748B]">
+                          {(tm.team_players ?? []).length} players
+                        </span>
+                      </div>
+                      {(tm.team_players ?? []).length > 0 && (
+                        <ul className="divide-y divide-[#F1F5F9] text-xs">
+                          {(tm.team_players as any[]).map((tp) => (
+                            <li key={tp.id} className="py-1.5 flex items-center justify-between gap-2">
+                              <Link href={`/players/${tp.player_id}`} className="font-medium text-[#0F172A] hover:text-[#1D4ED8] hover:underline">
+                                {tp.jersey_no != null ? `#${tp.jersey_no} ` : ''}
+                                {tp.player?.full_name || 'Player'}
+                                {tp.is_captain ? ' (C)' : ''}
+                                {tp.is_vice_captain ? ' (VC)' : ''}
+                                {tp.is_wicketkeeper ? ' (WK)' : ''}
+                              </Link>
+                              <span className="text-[#64748B]">{tp.role || tp.position || (tp.status === 'bench' ? 'Bench' : '')}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (tournament.registrations ?? []).length === 0 ? (
                 <p className="text-sm text-[#64748B]">No confirmed participants yet.</p>
               ) : (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

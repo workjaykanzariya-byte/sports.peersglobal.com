@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\OrganisationController;
 use App\Http\Controllers\Api\V1\OverlayController;
 use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\PublicContentController;
+use App\Http\Controllers\Api\V1\TeamController;
 use App\Http\Controllers\Api\V1\TournamentController;
 use App\Http\Controllers\Api\V1\UploadController;
 use Illuminate\Support\Facades\Route;
@@ -24,7 +25,12 @@ Route::prefix('v1')->group(function () {
 
     // Public Content & Stats
     Route::get('/app-config', [PublicContentController::class, 'appConfig']);
+    Route::get('/sports', [PublicContentController::class, 'sports']);
     Route::get('/lookups', [AppSyncController::class, 'lookups']);
+    Route::get('/players', [TeamController::class, 'searchPlayers']);
+    Route::get('/players/{id}', [TeamController::class, 'playerProfile']);
+    Route::get('/tournaments/{slug}/teams', [TeamController::class, 'index']);
+    Route::get('/teams/{id}', [TeamController::class, 'show']);
     Route::get('/users/{id}/stats', [PublicContentController::class, 'userStats']);
     Route::get('/stats', [PublicContentController::class, 'stats']);
     Route::get('/faqs', [PublicContentController::class, 'faqs']);
@@ -101,6 +107,15 @@ Route::prefix('v1')->group(function () {
         Route::patch('/organisations/{slug}/members/{userId}', [OrganisationController::class, 'updateMemberRole']);
         Route::delete('/organisations/{slug}/members/{userId}', [OrganisationController::class, 'removeMember']);
         Route::post('/organisations/{slug}/invitations', [OrganisationController::class, 'createInvite']);
+
+        Route::post('/tournaments/{slug}/teams', [TeamController::class, 'store']);
+        Route::patch('/teams/{id}', [TeamController::class, 'update']);
+        Route::delete('/teams/{id}', [TeamController::class, 'destroy']);
+        Route::post('/teams/{id}/players', [TeamController::class, 'addPlayer']);
+        Route::patch('/teams/{id}/players/{playerId}', [TeamController::class, 'updatePlayer']);
+        Route::delete('/teams/{id}/players/{playerId}', [TeamController::class, 'removePlayer']);
+        Route::post('/teams/{id}/invites', [TeamController::class, 'createInvite']);
+        Route::post('/invites/{code}/accept', [TeamController::class, 'acceptInvite']);
 
         Route::post('/tournaments', [TournamentController::class, 'store']);
         Route::patch('/tournaments/{slug}', [TournamentController::class, 'update']);

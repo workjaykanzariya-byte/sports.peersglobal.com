@@ -97,6 +97,7 @@ class OrganiserDeskController extends Controller
 
         if ($data['action'] === 'approve') {
             $reg->update(['status' => 'confirmed', 'payment_status' => $reg->amount_inr > 0 ? 'paid' : 'free']);
+            \App\Models\Team::where('registration_id', $reg->id)->update(['status' => 'confirmed']);
             if ($t->qr_pass_on_approval ?? true) {
                 $note = $t->approval_note ? "\n\nNote from organiser: {$t->approval_note}" : '';
                 Mail::to($reg->email)->send(new PeersTransactionalMail(
@@ -115,6 +116,7 @@ class OrganiserDeskController extends Controller
             }
         } else {
             $reg->update(['status' => 'cancelled']);
+            \App\Models\Team::where('registration_id', $reg->id)->update(['status' => 'withdrawn']);
             if ($t->email_on_rejection ?? true) {
                 Mail::to($reg->email)->send(new PeersTransactionalMail(
                     "Registration update: {$t->title}",

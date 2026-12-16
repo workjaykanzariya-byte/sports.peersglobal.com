@@ -59,7 +59,21 @@ function OrganiserDeskInner({ slug }: { slug: string }) {
   const [teamName, setTeamName] = useState('');
   const [teamCode, setTeamCode] = useState('');
   const [teamClub, setTeamClub] = useState('');
+  const [teamColour, setTeamColour] = useState('#1D4ED8');
   const [teamSquadText, setTeamSquadText] = useState('');
+  const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
+  const [newPlayerName, setNewPlayerName] = useState('');
+  const [newPlayerJersey, setNewPlayerJersey] = useState('');
+  const [newPlayerRole, setNewPlayerRole] = useState('');
+  const [newPlayerCaptain, setNewPlayerCaptain] = useState(false);
+  const [newPlayerWk, setNewPlayerWk] = useState(false);
+  const [bulkPlayersText, setBulkPlayersText] = useState('');
+
+  const { data: realTeamsRes, refetch: refetchTeams } = useQuery({
+    queryKey: ['tournament-teams', slug],
+    queryFn: () => api.get<{ data: any[] }>(`/tournaments/${slug}/teams`),
+    enabled: Boolean(slug),
+  });
 
   // Check-in, Draws, Schedule, Areas
   const [checkCode, setCheckCode] = useState('');
@@ -650,49 +664,177 @@ function OrganiserDeskInner({ slug }: { slug: string }) {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await api.post(`/tournaments/${slug}/manage/teams`, {
+                    await api.post(`/tournaments/${slug}/teams`, {
                       name: teamName,
-                      short_code: teamCode,
-                      city_or_club: teamClub,
-                      members: teamSquadText.split(',').map((s) => s.trim()).filter(Boolean),
+                      short_code: teamCode || undefined,
+                      city: teamClub || undefined,
+                      colour: teamColour,
+                      squad: teamSquadText.split(/[\n,]/).map((s) => s.trim()).filter(Boolean),
                     });
                     setTeamName(''); setTeamCode(''); setTeamClub(''); setTeamSquadText('');
+                    setMsg('Team created!');
+                    refetchTeams();
                     refetch();
                   }}
-                  className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                  className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl border border-[#DDE3EE] bg-[#F8FAFC] p-4"
                 >
                   <div>
                     <label className="block text-xs font-semibold">Team Name <span className="text-[#E11D48]">*</span></label>
-                    <input required value={teamName} onChange={(e) => setTeamName(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-[#8190A7] px-3 text-sm" />
+                    <input required value={teamName} onChange={(e) => setTeamName(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-[#8190A7] bg-white px-3 text-sm" />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold">Short Code</label>
-                    <input value={teamCode} onChange={(e) => setTeamCode(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-[#8190A7] px-3 text-sm" />
+                    <label className="block text-xs font-semibold">Short Code &amp; Colour</label>
+                    <div className="mt-1 flex gap-2">
+                      <input value={teamCode} onChange={(e) => setTeamCode(e.target.value)} placeholder="e.g. LIO" className="h-11 flex-1 rounded-xl border border-[#8190A7] bg-white px-3 text-sm" />
+                      <input type="color" value={teamColour} onChange={(e) => setTeamColour(e.target.value)} className="h-11 w-14 rounded-xl border border-[#8190A7] bg-white p-1" />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold">City / Club</label>
-                    <input value={teamClub} onChange={(e) => setTeamClub(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-[#8190A7] px-3 text-sm" />
+                    <input value={teamClub} onChange={(e) => setTeamClub(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-[#8190A7] bg-white px-3 text-sm" />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold">Squad Members (comma separated)</label>
-                    <input value={teamSquadText} onChange={(e) => setTeamSquadText(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-[#8190A7] px-3 text-sm" />
+                    <label className="block text-xs font-semibold">Initial Squad (comma or newline separated)</label>
+                    <input value={teamSquadText} onChange={(e) => setTeamSquadText(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-[#8190A7] bg-white px-3 text-sm" />
                   </div>
                   <div className="sm:col-span-2">
                     <GalaxyButton type="submit" variant="gradient" size="sm">Add Team</GalaxyButton>
                   </div>
                 </form>
 
-                <div className="divide-y divide-[#E2E8F0] text-sm">
-                  {(data.teams ?? []).map((tm: any) => (
-                    <div key={tm.id} className="py-2 flex items-center justify-between gap-3">
-                      <span className="font-medium">{tm.name} ({tm.short_code})</span>
-                      <button
-                        type="button"
-                        onClick={async () => { await api.del(`/tournaments/${slug}/manage/teams/${tm.id}`); refetch(); }}
-                        className="text-[#E11D48]"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                <div className="space-y-3 text-sm">
+                  {(realTeamsRes?.data ?? []).map((tm: any) => (
+                    <div key={tm.id} className="rounded-xl border border-[#DDE3EE] bg-white p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold text-white" style={{ backgroundColor: tm.colour || '#1D4ED8' }}>
+                            {tm.short_code || tm.name?.slice(0, 3).toUpperCase()}
+                          </span>
+                          <div>
+                            <div className="font-semibold text-[#0F172A]">{tm.name}</div>
+                            <div className="text-xs text-[#64748B]">
+                              Squad: {tm.squad_count ?? (tm.team_players ?? []).length} / {tm.min_squad ?? 11} min
+                              {tm.below_minimum && (
+                                <span className="ml-2 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-[#E11D48]">
+                                  Below minimum
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const inv = await api.post<{ invite_url: string }>(`/teams/${tm.id}/invites`, {});
+                              await navigator.clipboard?.writeText(inv.invite_url);
+                              setMsg(`Copied invite link: ${inv.invite_url}`);
+                            }}
+                            className="rounded-full border border-[#DDE3EE] px-3 py-1 text-xs font-semibold text-[#1D4ED8]"
+                          >
+                            Copy Invite Link
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTeamId(selectedTeamId === tm.id ? null : tm.id)}
+                            className="rounded-full border border-[#DDE3EE] px-3 py-1 text-xs font-semibold text-[#0F172A]"
+                          >
+                            {selectedTeamId === tm.id ? 'Close Squad' : 'Manage Squad'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => { await api.del(`/teams/${tm.id}`); refetchTeams(); refetch(); }}
+                            className="text-[#E11D48] p-1"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {selectedTeamId === tm.id && (
+                        <div className="border-t border-[#E2E8F0] pt-3 space-y-3">
+                          <div className="divide-y divide-[#F1F5F9] text-xs">
+                            {(tm.team_players ?? []).map((tp: any) => (
+                              <div key={tp.id} className="py-1.5 flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-medium text-[#0F172A]">
+                                  {tp.jersey_no != null ? `#${tp.jersey_no} ` : ''}{tp.player?.full_name}
+                                  {tp.is_captain ? ' (C)' : ''}{tp.is_wicketkeeper ? ' (WK)' : ''}
+                                  {tp.role ? ` · ${tp.role}` : ''}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await api.patch(`/teams/${tm.id}/players/${tp.player_id}`, {
+                                        status: tp.status === 'bench' ? 'active' : 'bench',
+                                      });
+                                      refetchTeams();
+                                    }}
+                                    className="rounded-full border border-[#DDE3EE] px-2.5 py-0.5 text-[11px]"
+                                  >
+                                    {tp.status === 'bench' ? 'Bench → Playing' : 'Playing → Bench'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await api.del(`/teams/${tm.id}/players/${tp.player_id}`);
+                                      refetchTeams();
+                                    }}
+                                    className="text-[#E11D48]"
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              await api.post(`/teams/${tm.id}/players`, {
+                                full_name: newPlayerName,
+                                jersey_no: newPlayerJersey ? Number(newPlayerJersey) : undefined,
+                                role: newPlayerRole || undefined,
+                                is_captain: newPlayerCaptain,
+                                is_wicketkeeper: newPlayerWk,
+                              });
+                              setNewPlayerName(''); setNewPlayerJersey(''); setNewPlayerRole('');
+                              setNewPlayerCaptain(false); setNewPlayerWk(false);
+                              refetchTeams();
+                            }}
+                            className="flex flex-wrap items-end gap-2"
+                          >
+                            <input required placeholder="Player name" value={newPlayerName} onChange={(e) => setNewPlayerName(e.target.value)} className="h-9 rounded-lg border border-[#8190A7] px-2.5 text-xs" />
+                            <input placeholder="Jersey #" type="number" value={newPlayerJersey} onChange={(e) => setNewPlayerJersey(e.target.value)} className="h-9 w-20 rounded-lg border border-[#8190A7] px-2.5 text-xs" />
+                            <input placeholder="Role (e.g. Batter)" value={newPlayerRole} onChange={(e) => setNewPlayerRole(e.target.value)} className="h-9 rounded-lg border border-[#8190A7] px-2.5 text-xs" />
+                            <label className="text-xs flex items-center gap-1"><input type="checkbox" checked={newPlayerCaptain} onChange={(e) => setNewPlayerCaptain(e.target.checked)} /> C</label>
+                            <label className="text-xs flex items-center gap-1"><input type="checkbox" checked={newPlayerWk} onChange={(e) => setNewPlayerWk(e.target.checked)} /> WK</label>
+                            <GalaxyButton type="submit" variant="white-gradient" size="sm">Add Player</GalaxyButton>
+                          </form>
+
+                          <div className="space-y-1.5">
+                            <label className="block text-[11px] font-semibold text-[#64748B]">Bulk paste (one per line: Name, jersey, role)</label>
+                            <textarea rows={3} value={bulkPlayersText} onChange={(e) => setBulkPlayersText(e.target.value)} className="w-full rounded-lg border border-[#8190A7] p-2 text-xs" />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const players = bulkPlayersText.split('\n').map((line) => {
+                                  const [full_name, j, role] = line.split(',').map((x) => x.trim());
+                                  return { full_name, jersey_no: j ? Number(j) : undefined, role: role || undefined };
+                                }).filter((p) => p.full_name);
+                                if (!players.length) return;
+                                await api.post(`/teams/${tm.id}/players`, { players });
+                                setBulkPlayersText('');
+                                refetchTeams();
+                              }}
+                              className="rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-white"
+                            >
+                              Import Bulk Squad
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
